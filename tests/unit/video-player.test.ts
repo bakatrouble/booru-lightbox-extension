@@ -273,6 +273,57 @@ describe('video buffered ranges', () => {
     });
 });
 
+describe('video element pool', () => {
+    const mountPlayer = (src: string, pinia: ReturnType<typeof createPinia>) =>
+        mount(VideoPlayer as any, {
+            attachTo: document.body,
+            props: { isCurrent: false, panning: false, src },
+            global: {
+                plugins: [pinia],
+                stubs: { Btn: true, Panel: true, Slider: true },
+            },
+        });
+
+    it('hands a released element to the next player with the new source', async () => {
+        const load = vi
+            .spyOn(HTMLMediaElement.prototype, 'load')
+            .mockImplementation(() => undefined);
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const first = mountPlayer('https://example.test/a.mp4', pinia);
+        const firstEl = first.find('video').element as HTMLVideoElement;
+        expect(firstEl.getAttribute('src')).toBe('https://example.test/a.mp4');
+        first.unmount();
+        // released: detached, source dropped, reload aborts the fetch
+        expect(firstEl.isConnected).toBe(false);
+        expect(firstEl.hasAttribute('src')).toBe(false);
+        expect(load).toHaveBeenCalledTimes(1);
+
+        const second = mountPlayer('https://example.test/b.mp4', pinia);
+        try {
+            const secondEl = second.find('video').element;
+            expect(secondEl).toBe(firstEl);
+            expect(secondEl.getAttribute('src')).toBe(
+                'https://example.test/b.mp4',
+            );
+        } finally {
+            second.unmount();
+            load.mockRestore();
+        }
+    });
+
+    it('does not pass the source to the root element', async () => {
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const wrapper = mountPlayer('https://example.test/c.mp4', pinia);
+        try {
+            expect(wrapper.element.hasAttribute('src')).toBe(false);
+        } finally {
+            wrapper.unmount();
+        }
+    });
+});
+
 describe('video toolbar teleport', () => {
     it('renders in place until loaded, then moves to the store target', async () => {
         const pinia = createPinia();

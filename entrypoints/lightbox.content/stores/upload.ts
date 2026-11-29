@@ -19,14 +19,14 @@ export const useUploadStore = defineStore('upload', () => {
 
     // A key held across a close would otherwise stay in the set forever
     // (its keyup is ignored while closed), corrupting later hotkey matches.
-    // Clearing on close covers every close path, including rescan. Pending
-    // uploads die with the viewer too: their slide is gone.
+    // Clearing on close covers every close path, including rescan.
+    // Pending uploads intentionally survive the close: their waiting
+    // notices stay up in the uploader and they flush on the next load.
     watch(
         () => viewer.show,
-        async (show) => {
+        (show) => {
             if (!show) {
                 clearKeys();
-                await clearPending();
             }
         },
     );
@@ -86,44 +86,36 @@ export const useUploadStore = defineStore('upload', () => {
     };
 
     // Uploads requested before the full image arrives wait here until the
-    // slide reports it (SlideContent drains on main-image load). Entries
-    // snapshot the slide index: by flush time the viewer may have moved on.
-    const pendingUploads = ref<{ link: UploadLink; idx: number }[]>([]);
-    const pendingNoticeId = ref<string | undefined>();
-    // Synchronous guard: concurrent requests must not each send a notice
-    // while the first send is still in flight (click handlers don't await
-    // each other). Plain local — never rendered.
-    let noticeInFlight = false;
+    // slide reports it (SlideContent drains on main-image load, drops on
+    // main-image error). Entries
+    // snapshot the slide index and its src: by flush time the viewer may
+    // have moved on or rescanned, and a stale entry must never upload the
+    // wrong image. Each entry owns its waiting notice in the uploader's
+    // notification queue — one notice per pending upload, removed exactly
+    // when its upload leaves the queue — so there is a single queue, never
+    // two lists that can desync.
+    const pendingUploads = ref<PendingUpload[]>([]);
 
-    const notifyWaiting = async () => {
-        if (pendingNoticeId.value !== undefined || noticeInFlight) return;
-        noticeInFlight = true;
-        const noticeId = crypto.randomUUID();
+    const sendWaitingNotice = async (noticeId: string, link: UploadLink) => {
         try {
             await browser.runtime.sendMessage(UPLOADER_ID, {
                 type: 'notification',
                 options: {
                     id: noticeId,
                     level: 'loading',
-                    message: 'Waiting for the full image to load…',
+                    message: `Waiting for the full image to load… (${link.shortName || link.name})`,
                 },
             });
-            pendingNoticeId.value = noticeId;
         } catch {
             // uploader unreachable — queue silently, the upload fails loudly
-        } finally {
-            noticeInFlight = false;
         }
     };
 
-    const clearWaitingNotice = async () => {
-        const id = pendingNoticeId.value;
-        pendingNoticeId.value = undefined;
-        if (id === undefined) return;
+    const removeNotice = async (noticeId: string) => {
         try {
             await browser.runtime.sendMessage(UPLOADER_ID, {
                 type: 'remove-notification',
-                options: { id },
+                options: { id: noticeId },
             });
         } catch {
             // best effort
@@ -131,8 +123,21 @@ export const useUploadStore = defineStore('upload', () => {
     };
 
     const clearPending = async () => {
+        const ids = pendingUploads.value.map((p) => p.noticeId);
         pendingUploads.value = [];
-        await clearWaitingNotice();
+        await Promise.all(ids.map((id) => removeNotice(id)));
+    };
+
+    // Drop queued uploads for one slide without sending (main-image error).
+    const dropPending = async (idx: number) => {
+        const dropped = pendingUploads.value.filter((p) => p.idx === idx);
+        if (dropped.length === 0) {
+            return;
+        }
+        pendingUploads.value = pendingUploads.value.filter(
+            (p) => p.idx !== idx,
+        );
+        await Promise.all(dropped.map((p) => removeNotice(p.noticeId)));
     };
 
     const upload = async (
@@ -152,8 +157,14 @@ export const useUploadStore = defineStore('upload', () => {
             return uploadVideo(uploadLink, item.src);
         }
         if (!media.fullLoaded[idx]) {
-            pendingUploads.value.push({ idx, link: uploadLink });
-            await notifyWaiting();
+            const noticeId = crypto.randomUUID();
+            pendingUploads.value.push({
+                idx,
+                link: uploadLink,
+                noticeId,
+                src: item.src,
+            });
+            await sendWaitingNotice(noticeId, uploadLink);
             return;
         }
 
@@ -194,8 +205,17 @@ export const useUploadStore = defineStore('upload', () => {
         pendingUploads.value = pendingUploads.value.filter(
             (p) => p.idx !== idx,
         );
-        await clearWaitingNotice();
-        for (const { link } of ready) {
+        // Each upload dismisses its own notice before sending, so notices
+        // for other slides stay up; a rescan may have swapped the image at
+        // this index, and a stale entry must not upload the wrong image.
+        const currentSrc = media.loadedImages[idx]
+            ? media.loadedImages[idx].item.src
+            : undefined;
+        for (const { link, noticeId, src } of ready) {
+            await removeNotice(noticeId);
+            if (src !== currentSrc) {
+                continue;
+            }
             await upload(link, slideRoot, idx);
         }
     };
@@ -203,6 +223,7 @@ export const useUploadStore = defineStore('upload', () => {
     return {
         addKey,
         clearPending,
+        dropPending,
         fetchLinks,
         flushPending,
         matchHotkey,

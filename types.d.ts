@@ -26,6 +26,13 @@ declare global {
         hotkey: string[];
     }
 
+    interface PendingUpload {
+        link: UploadLink;
+        idx: number;
+        noticeId: string;
+        src: string;
+    }
+
     interface WxtBrowser {
         menus: browser.menus;
     }

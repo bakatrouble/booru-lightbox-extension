@@ -88,11 +88,17 @@ const onImageLoad = (type: 'main' | 'preview') => {
         loaded.value = true;
         mediaStore.fullLoaded[index] = true;
         displayingPreview.value = false;
-        // A queued upload waits exactly for this moment: dismiss its
-        // loading notice, then send.
+        // Queued uploads wait exactly for this moment: each dismisses its
+        // own loading notice, then sends.
         uploads.flushPending(index, slideRoot.value);
     }
     onWindowResize();
+};
+
+const onImageError = () => {
+    // The full image will never arrive: drop this slide's queued uploads
+    // so their notices don't linger.
+    uploads.dropPending(index);
 };
 
 const onVideoLoad = (videoWidth: number, videoHeight: number) => {
@@ -148,6 +154,7 @@ const onVideoLoad = (videoWidth: number, videoHeight: number) => {
                 draggable="false"
                 unselectable="on"
                 crossorigin=""
+                @error="onImageError"
                 :style="{
                     width: `${mediaSize.x * currentRatio}px`,
                     height: `${mediaSize.y * currentRatio}px`,
@@ -169,10 +176,9 @@ const onVideoLoad = (videoWidth: number, videoHeight: number) => {
                     left: `${position.x}px`,
                     top: `${position.y}px`,
                 }"
+                :src="media.item.src"
                 @loaded-metadata="onVideoLoad"
-            >
-                <source :src="media.item.src" />
-            </video-player>
+            />
         </div>
     </div>
 </template>

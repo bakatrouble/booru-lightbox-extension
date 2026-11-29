@@ -229,8 +229,8 @@ describe('Track 1 viewer-state pins', () => {
                 wrapper.find('.top-2.left-2 svg.progress-spinner').exists(),
             ).toBe(true);
 
-            // uploads queue while the preview shows (one shared loading
-            // notice no matter how often it is requested)
+            // uploads queue while the preview shows (one loading notice
+            // per queued upload, in the uploader's notification queue)
             await uploadButton(ctx).trigger('click');
             await uploadButton(ctx).trigger('click');
             await flushPromises();
@@ -238,7 +238,7 @@ describe('Track 1 viewer-state pins', () => {
             const queued = noticeCalls();
             expect(
                 queued.filter((c) => (c[1] as any)?.type === 'notification'),
-            ).toHaveLength(1);
+            ).toHaveLength(2);
             expect((queued[0] as any)?.[1]?.options?.level).toBe('loading');
 
             // full image arrives: notice removed first, then the two
@@ -255,12 +255,13 @@ describe('Track 1 viewer-state pins', () => {
             await new Promise((r) => setTimeout(r, 50));
             expect(uploads.pendingUploads).toHaveLength(0);
             expect(uploadCalls()).toHaveLength(2);
-            // the loading notice is removed before the requests send
+            // each queued upload dismisses its own loading notice before
+            // the requests send
             expect(
-                noticeCalls().some(
+                noticeCalls().filter(
                     (c) => (c[1] as any)?.type === 'remove-notification',
                 ),
-            ).toBe(true);
+            ).toHaveLength(2);
         } finally {
             canvas.restore();
             wrapper.unmount();
@@ -294,6 +295,49 @@ describe('Track 1 viewer-state pins', () => {
                     (c) => (c[1] as any)?.type === 'remove-notification',
                 ),
             ).toBe(true);
+            expect(uploadCalls()).toHaveLength(1);
+        } finally {
+            canvas.restore();
+            wrapper.unmount();
+        }
+    });
+
+    it('keeps pending uploads and their notices across close, flushing on load', async () => {
+        const canvas = mockCanvas();
+        const ctx = mountViewer();
+        const { wrapper } = ctx;
+        const uploads = useUploadStore(ctx.pinia);
+        try {
+            await openViewer(ctx);
+            await uploadButton(ctx).trigger('click');
+            await flushPromises();
+            expect(uploadCalls()).toHaveLength(0);
+            expect(uploads.pendingUploads).toHaveLength(1);
+            expect(
+                noticeCalls().filter(
+                    (c) => (c[1] as any)?.type === 'notification',
+                ),
+            ).toHaveLength(1);
+
+            // closing must not cancel the queue or dismiss its notice
+            await closeViewer(ctx);
+            expect(uploads.pendingUploads).toHaveLength(1);
+            expect(
+                noticeCalls().filter(
+                    (c) => (c[1] as any)?.type === 'remove-notification',
+                ),
+            ).toHaveLength(0);
+
+            // the full image arriving later still flushes: own notice
+            // removed first, then the upload sends
+            await loadMainImage(ctx);
+            await new Promise((r) => setTimeout(r, 50));
+            expect(uploads.pendingUploads).toHaveLength(0);
+            expect(
+                noticeCalls().filter(
+                    (c) => (c[1] as any)?.type === 'remove-notification',
+                ),
+            ).toHaveLength(1);
             expect(uploadCalls()).toHaveLength(1);
         } finally {
             canvas.restore();

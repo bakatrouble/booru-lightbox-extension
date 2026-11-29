@@ -155,7 +155,7 @@ const locate = () => {
                 class="lightbox-content-item"
             >
                 <slide-content
-                    v-if="idx >= prevIdx && idx <= nextIdx && item"
+                    v-if="item && ((idx >= prevIdx && idx <= nextIdx) || uploadStore.pendingUploads.some(u => u.idx === idx))"
                     :media="item as any"
                     :index="idx"
                     :current="viewer.show && idx === viewer.currentIdx"

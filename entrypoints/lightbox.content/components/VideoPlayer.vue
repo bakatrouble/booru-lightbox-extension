@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { useFullscreen } from '@vueuse/core';
 import type { HTMLAttributes } from 'vue';
-import { ref, watch } from 'vue';
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Btn from '~lightbox/atoms/Btn.vue';
 import Panel from '~lightbox/atoms/Panel.vue';
 import Slider from '~lightbox/atoms/Slider.vue';
 import { useVideoPlayback } from '~lightbox/composables/useVideoPlayback';
 import { useVideoToolbar } from '~lightbox/composables/useVideoToolbar';
+import {
+    acquireVideoElement,
+    releaseVideoElement,
+} from '~lightbox/composables/videoPool';
 import { useViewerStore } from '~lightbox/stores/viewer';
 
 interface VideoPlayerProps extends /* @vue-ignore */ HTMLAttributes {
     panning: boolean;
     isCurrent?: boolean;
+    src: string;
 }
 
 const {
     panning,
     isCurrent,
+    src,
     class: className,
     ...props
 } = defineProps<VideoPlayerProps>();
@@ -26,6 +32,7 @@ const emit = defineEmits(['loadedMetadata']);
 const viewer = useViewerStore();
 
 const loaded = ref(false);
+const host = ref<HTMLElement>();
 const videoContainer = ref<HTMLElement>();
 const fullscreenToolbarTarget = ref<HTMLElement>();
 const {
@@ -60,6 +67,42 @@ const onLoadedMetadata = () => {
     emit('loadedMetadata', video.value!.videoWidth, video.value!.videoHeight);
 };
 
+// The element is borrowed from the shared pool, so it is moved in by hand
+// rather than rendered by the template (and carries no scoped attribute).
+let borrowed: HTMLVideoElement | undefined;
+
+const setSource = (url: string) => {
+    if (borrowed && borrowed.getAttribute('src') !== url) {
+        borrowed.src = url;
+    }
+};
+
+onMounted(() => {
+    const el = acquireVideoElement();
+    el.loop = true;
+    el.controls = false;
+    el.draggable = false;
+    el.setAttribute('unselectable', 'on');
+    el.addEventListener('loadedmetadata', onLoadedMetadata);
+    host.value!.append(el);
+    borrowed = el;
+    video.value = el;
+    setSource(src);
+});
+
+watch(
+    () => src,
+    (url) => setSource(url),
+);
+
+onBeforeUnmount(() => {
+    if (!borrowed) return;
+    borrowed.removeEventListener('loadedmetadata', onLoadedMetadata);
+    video.value = undefined;
+    releaseVideoElement(borrowed);
+    borrowed = undefined;
+});
+
 watch(
     () => isCurrent,
     () => {
@@ -84,16 +127,7 @@ defineExpose({
         @mousedown="onMouseDown"
         @mouseup="onMouseUp"
     >
-        <video
-            ref="video"
-            :controls="false"
-            :draggable="false"
-            :loop="true"
-            unselectable="on"
-            @loadedmetadata="onLoadedMetadata"
-        >
-            <slot />
-        </video>
+        <div ref="host" class="video-host" />
 
         <div class="shade">
             <btn icon="play" class="play-btn" />
@@ -161,11 +195,17 @@ defineExpose({
             overflow-hidden
             data-[panning="false"]:transition-[width,height,top,left];
 
-        video {
+        .video-host {
             @apply
-                pointer-events-none
                 w-full
                 h-full;
+
+            :deep(video) {
+                @apply
+                    pointer-events-none
+                    w-full
+                    h-full;
+            }
         }
 
         .shade {
