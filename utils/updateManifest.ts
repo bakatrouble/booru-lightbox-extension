@@ -1,5 +1,5 @@
 import { type CliOptions, Command, Option, runExit } from 'clipanion';
-import jwt from 'jwt-simple';
+import { SignJWT } from 'jose';
 import ky from 'ky';
 import yoctoSpinner from 'yocto-spinner';
 import packageJson from '~/package.json';
@@ -14,15 +14,13 @@ const repoUrl = 'git@github.com:bakatrouble/booru-lightbox-extension.git';
 
 const getAuth = (key: string, secret: string) => {
     const issueTime = Math.floor(Date.now() / 1000);
-    return jwt.encode(
-        {
-            iss: key,
-            jti: Math.random().toString(),
-            iat: issueTime,
-            exp: issueTime + 300,
-        },
-        secret,
-    );
+    return new SignJWT({})
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setIssuer(key)
+        .setJti(Math.random().toString())
+        .setIssuedAt(issueTime)
+        .setExpirationTime(issueTime + 300)
+        .sign(new TextEncoder().encode(secret));
 };
 
 interface Version {
@@ -68,10 +66,10 @@ class ManifestCommand extends Command {
             prefix: 'https://addons.mozilla.org/api/v5/addons',
             hooks: {
                 beforeRequest: [
-                    ({ request }) => {
+                    async ({ request }) => {
                         request.headers.set(
                             'authorization',
-                            `JWT ${getAuth(this.amoKey!, this.amoSecret!)}`,
+                            `JWT ${await getAuth(this.amoKey!, this.amoSecret!)}`,
                         );
                     },
                 ],

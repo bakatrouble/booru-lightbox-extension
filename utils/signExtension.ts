@@ -1,7 +1,7 @@
 import { existsSync, openAsBlob } from 'node:fs';
 import path from 'node:path';
 import { type CliOptions, Command, Option, runExit } from 'clipanion';
-import jwt from 'jwt-simple';
+import { SignJWT } from 'jose';
 import ky, { HTTPError } from 'ky';
 import shellJS from 'shelljs';
 import yoctoSpinner from 'yocto-spinner';
@@ -11,15 +11,13 @@ import 'dotenv/config';
 
 const getAuth = (key: string, secret: string) => {
     const issueTime = Math.floor(Date.now() / 1000);
-    return jwt.encode(
-        {
-            iss: key,
-            jti: Math.random().toString(),
-            iat: issueTime,
-            exp: issueTime + 300,
-        },
-        secret,
-    );
+    return new SignJWT({})
+        .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+        .setIssuer(key)
+        .setJti(Math.random().toString())
+        .setIssuedAt(issueTime)
+        .setExpirationTime(issueTime + 300)
+        .sign(new TextEncoder().encode(secret));
 };
 
 interface Upload {
@@ -76,10 +74,10 @@ class SignCommand extends Command {
             prefix: 'https://addons.mozilla.org/api/v5/addons',
             hooks: {
                 beforeRequest: [
-                    ({ request }) => {
+                    async ({ request }) => {
                         request.headers.set(
                             'authorization',
-                            `JWT ${getAuth(this.amoKey!, this.amoSecret!)}`,
+                            `JWT ${await getAuth(this.amoKey!, this.amoSecret!)}`,
                         );
                     },
                 ],
