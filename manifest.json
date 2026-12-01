@@ -229,6 +229,10 @@
                 {
                     "version": "3.8.11",
                     "update_link": "https://bakatrouble.github.io/booru-lightbox-extension/booru_lightbox_bakatrouble-3.8.11.xpi"
+                },
+                {
+                    "version": "3.8.12",
+                    "update_link": "https://bakatrouble.github.io/booru-lightbox-extension/booru_lightbox_bakatrouble-3.8.12.xpi"
                 }
             ]
         }
