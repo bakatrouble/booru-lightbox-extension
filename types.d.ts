@@ -50,6 +50,10 @@ declare global {
         label?: MediaLabel | MediaLabelCallback;
         type?: MediaTypeValue | MediaTypeCallback;
         pageUrl?: MediaUrl | MediaUrlCallback;
+        // Source size in pixels, when the site publishes it. Seeds the layout
+        // before the media loads.
+        width?: number;
+        height?: number;
     }
     interface MediaDataScalar {
         preview?: MediaUrl;
@@ -57,6 +61,8 @@ declare global {
         label?: MediaLabel;
         type?: MediaTypeValue;
         pageUrl?: MediaUrl;
+        width?: number;
+        height?: number;
     }
     type MediaDataCallback = () => Promise<MediaData>;
 

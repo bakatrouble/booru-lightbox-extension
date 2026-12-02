@@ -45,6 +45,8 @@ export const useMediaStore = defineStore('media', () => {
                 label: await resolveScalarOrFunction(item.label),
                 type: await resolveScalarOrFunction(item.type),
                 pageUrl: await resolveScalarOrFunction(item.pageUrl),
+                width: item.width,
+                height: item.height,
             },
         };
     };

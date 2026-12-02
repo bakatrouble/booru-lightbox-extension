@@ -277,7 +277,7 @@ describe('video element pool', () => {
     const mountPlayer = (src: string, pinia: ReturnType<typeof createPinia>) =>
         mount(VideoPlayer as any, {
             attachTo: document.body,
-            props: { isCurrent: false, panning: false, src },
+            props: { isCurrent: true, panning: false, src },
             global: {
                 plugins: [pinia],
                 stubs: { Btn: true, Panel: true, Slider: true },
@@ -312,6 +312,63 @@ describe('video element pool', () => {
         }
     });
 
+    it('holds the element only while current and visible', async () => {
+        const load = vi
+            .spyOn(HTMLMediaElement.prototype, 'load')
+            .mockImplementation(() => undefined);
+        const setVisibility = (state: 'visible' | 'hidden') => {
+            Object.defineProperty(document, 'visibilityState', {
+                configurable: true,
+                get: () => state,
+            });
+            document.dispatchEvent(new Event('visibilitychange'));
+        };
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const isCurrent = ref(true);
+        const wrapper = mount(VideoPlayer as any, {
+            attachTo: document.body,
+            props: {
+                isCurrent: isCurrent.value,
+                panning: false,
+                src: 'https://example.test/hold.mp4',
+            },
+            global: {
+                plugins: [pinia],
+                stubs: { Btn: true, Panel: true, Slider: true },
+            },
+        });
+        const setCurrent = async (value: boolean) => {
+            await wrapper.setProps({ isCurrent: value });
+            await nextTick();
+        };
+        try {
+            expect(wrapper.find('video').exists()).toBe(true);
+
+            await setCurrent(false);
+            expect(wrapper.find('video').exists()).toBe(false);
+            expect(load).toHaveBeenCalledTimes(1);
+
+            await setCurrent(true);
+            expect(wrapper.find('video').exists()).toBe(true);
+            expect(wrapper.find('video').attributes('src')).toBe(
+                'https://example.test/hold.mp4',
+            );
+
+            setVisibility('hidden');
+            await nextTick();
+            expect(wrapper.find('video').exists()).toBe(false);
+
+            setVisibility('visible');
+            await nextTick();
+            expect(wrapper.find('video').exists()).toBe(true);
+        } finally {
+            setVisibility('visible');
+            wrapper.unmount();
+            load.mockRestore();
+        }
+    });
+
     it('does not pass the source to the root element', async () => {
         const pinia = createPinia();
         setActivePinia(pinia);
@@ -320,6 +377,77 @@ describe('video element pool', () => {
             expect(wrapper.element.hasAttribute('src')).toBe(false);
         } finally {
             wrapper.unmount();
+        }
+    });
+});
+
+describe('video resume and last-frame placeholder', () => {
+    it('keeps the last frame and resumes the position on reattach', async () => {
+        const load = vi
+            .spyOn(HTMLMediaElement.prototype, 'load')
+            .mockImplementation(() => undefined);
+        const getContext = vi
+            .spyOn(HTMLCanvasElement.prototype, 'getContext')
+            .mockReturnValue({ drawImage: vi.fn() } as any);
+        const pinia = createPinia();
+        setActivePinia(pinia);
+        const wrapper = mount(VideoPlayer as any, {
+            attachTo: document.body,
+            props: {
+                isCurrent: true,
+                panning: false,
+                src: 'https://example.test/resume.mp4',
+            },
+            global: {
+                plugins: [pinia],
+                stubs: { Btn: true, Panel: true, Slider: true },
+            },
+        });
+        const el = wrapper.find('video').element as HTMLVideoElement;
+        const own = ['readyState', 'videoWidth', 'videoHeight', 'currentTime'];
+        Object.defineProperty(el, 'readyState', {
+            configurable: true,
+            get: () => 2,
+        });
+        Object.defineProperty(el, 'videoWidth', {
+            configurable: true,
+            get: () => 1920,
+        });
+        Object.defineProperty(el, 'videoHeight', {
+            configurable: true,
+            get: () => 1080,
+        });
+        Object.defineProperty(el, 'currentTime', {
+            configurable: true,
+            writable: true,
+            value: 12.5,
+        });
+        try {
+            await wrapper.setProps({ isCurrent: false });
+            await nextTick();
+            expect(wrapper.find('video').exists()).toBe(false);
+            expect(wrapper.find('canvas').exists()).toBe(true);
+            expect(getContext).toHaveBeenCalled();
+
+            // the pool hands back the same element with its position reset
+            (el as unknown as { currentTime: number }).currentTime = 0;
+            await wrapper.setProps({ isCurrent: true });
+            await nextTick();
+            const again = wrapper.find('video').element as HTMLVideoElement;
+            expect(again).toBe(el);
+            again.dispatchEvent(new Event('loadedmetadata'));
+            expect(again.currentTime).toBe(12.5);
+
+            again.dispatchEvent(new Event('loadeddata'));
+            await nextTick();
+            expect(wrapper.find('canvas').exists()).toBe(false);
+        } finally {
+            for (const key of own) {
+                delete (el as unknown as Record<string, unknown>)[key];
+            }
+            wrapper.unmount();
+            load.mockRestore();
+            getContext.mockRestore();
         }
     });
 });

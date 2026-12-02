@@ -24,10 +24,17 @@ const gelbooruCollectImages: CollectImagesOptions = {
                             { retry: 0 },
                         )
                         .json()) as {
-                        post: { file_url: string; sample_url: string }[];
+                        post: {
+                            file_url: string;
+                            sample_url: string;
+                            width: number;
+                            height: number;
+                        }[];
                     };
 
                     return {
+                        width: data.post[0]!.width,
+                        height: data.post[0]!.height,
                         src: async () => {
                             return data.post[0]!.file_url;
                         },

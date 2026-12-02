@@ -37,6 +37,12 @@ const e621CollectImages: CollectImagesOptions = {
                         };
                         break;
                 }
+                const width = Number(el.getAttribute('data-width'));
+                const height = Number(el.getAttribute('data-height'));
+                if (width > 0 && height > 0) {
+                    item.width = width;
+                    item.height = height;
+                }
                 item.label = async () => {
                     try {
                         return await browser.runtime.sendMessage(

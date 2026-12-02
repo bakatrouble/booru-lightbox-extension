@@ -11,7 +11,7 @@ import 'dotenv/config';
 
 const getAuth = (key: string, secret: string) => {
     const issueTime = Math.floor(Date.now() / 1000);
-    return new SignJWT({})
+    return new SignJWT()
         .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
         .setIssuer(key)
         .setJti(Math.random().toString())
@@ -58,12 +58,12 @@ interface Version {
 class SignCommand extends Command {
     amoKey = Option.String('-k,--amo-key', {
         env: 'AMO_KEY',
-        required: !process.env.AMO_KEY,
+        required: !import.meta.env.AMO_KEY,
         description: 'AMO key',
     });
     amoSecret = Option.String('-s,--amo-secret', {
         env: 'AMO_SECRET',
-        required: !process.env.AMO_SECRET,
+        required: !import.meta.env.AMO_SECRET,
         description: 'AMO secret',
     });
 

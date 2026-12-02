@@ -18,6 +18,9 @@ export default defineBackground({
                     '*://*.e926.net/*',
                     '*://*.gelbooru.com/*',
                 ],
+                // Documents only: the CSP header applies to pages. Media,
+                // image and script responses skip this blocking hop.
+                types: ['main_frame', 'sub_frame'],
             },
             ['blocking', 'responseHeaders'],
         );

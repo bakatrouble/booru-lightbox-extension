@@ -24,6 +24,9 @@ describe('e621 adapter', () => {
         expect(img.type).toBe(MediaType.Image);
         expect(img.preview).toContain('/preview/');
         expect(img.pageUrl).toBe('https://e621.net/posts/1');
+        expect(img.width).toBe(1920);
+        expect(img.height).toBe(1080);
+        expect(video.width).toBeUndefined();
 
         expect(video.type).toBe(MediaType.Video);
         expect(video.src).toContain('.webm');

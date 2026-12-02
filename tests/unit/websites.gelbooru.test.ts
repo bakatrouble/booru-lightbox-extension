@@ -16,8 +16,15 @@ beforeEach(() => {
     mockedGet.mockReset();
 });
 
-const apiResponse = (file_url: string, sample_url: string) => ({
-    json: async () => ({ post: [{ file_url, sample_url }] }),
+const apiResponse = (
+    file_url: string,
+    sample_url: string,
+    width = 1600,
+    height = 900,
+) => ({
+    json: async () => ({
+        post: [{ file_url, sample_url, width, height }],
+    }),
 });
 
 describe('gelbooru adapter', () => {
@@ -54,6 +61,8 @@ describe('gelbooru adapter', () => {
             'https://img.gelbooru.com/samples/111.jpg',
         );
         expect(img.pageUrl).toContain('id=111');
+        expect(img.width).toBe(1600);
+        expect(img.height).toBe(900);
 
         const videoType = await resolveScalarOrFunction(video.type);
         expect(videoType).toBe(MediaType.Video);

@@ -50,12 +50,12 @@ interface Manifest {
 class ManifestCommand extends Command {
     amoKey = Option.String('-k,--amo-key', {
         env: 'AMO_KEY',
-        required: !process.env.AMO_KEY,
+        required: !import.meta.env.AMO_KEY,
         description: 'AMO key',
     });
     amoSecret = Option.String('-s,--amo-secret', {
         env: 'AMO_SECRET',
-        required: !process.env.AMO_SECRET,
+        required: !import.meta.env.AMO_SECRET,
         description: 'AMO secret',
     });
 

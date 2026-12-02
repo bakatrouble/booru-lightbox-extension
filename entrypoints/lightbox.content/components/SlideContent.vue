@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import LoadingPlaceholder from '~lightbox/components/LoadingPlaceholder.vue';
 import VideoPlayer from '~lightbox/components/VideoPlayer.vue';
 import { useSlideViewport } from '~lightbox/composables/useSlideViewport';
@@ -72,13 +72,30 @@ const onWindowResize = () => {
 };
 watch([viewport.windowSize.width, viewport.windowSize.height], onWindowResize);
 
+// Source size from the site, when published. It sets the layout before any
+// media loads, and a preview load must not replace it with thumbnail pixels.
+const sourceSize = () => {
+    const { width, height } = media.item;
+    return width && height ? { x: width, y: height } : undefined;
+};
+
+onMounted(() => {
+    const known = sourceSize();
+    if (known) {
+        viewport.mediaSize.value = known;
+        onWindowResize();
+    }
+});
+
 const onImageLoad = (type: 'main' | 'preview') => {
     const element = type === 'main' ? image : preview;
     if (!element.value) return;
-    viewport.mediaSize.value = {
-        x: element.value.naturalWidth || 0,
-        y: element.value.naturalHeight || 0,
-    };
+    if (type === 'main' || !sourceSize()) {
+        viewport.mediaSize.value = {
+            x: element.value.naturalWidth || 0,
+            y: element.value.naturalHeight || 0,
+        };
+    }
     if (type === 'preview') {
         previewLoaded.value = true;
         if (!loaded.value) {
